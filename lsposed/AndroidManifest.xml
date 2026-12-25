@@ -1,0 +1,9 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.manet.unicomnr" android:versionCode="6" android:versionName="2.3">
+    <uses-sdk android:minSdkVersion="36" android:targetSdkVersion="36"/>
+    <application android:label="K70 Pro 双卡 NR-CA" android:allowBackup="false" android:hasCode="true">
+        <meta-data android:name="xposedmodule" android:value="true"/>
+        <meta-data android:name="xposeddescription" android:value="Flyme 16 · manet · 双卡适配小米 RAT 30 与高通 5G-A 图标，仅勾选电话服务。"/>
+        <meta-data android:name="xposedminversion" android:value="93"/>
+        <meta-data android:name="xposedscope" android:resource="@array/scope"/>
+    </application>
+</manifest>
