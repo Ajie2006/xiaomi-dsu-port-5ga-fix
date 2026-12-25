@@ -1,0 +1,28 @@
+# Build outputs & temp directories
+build/
+out/
+work/
+backup/
+__pycache__/
+*.pyc
+*.class
+*.dex
+*.jar
+*.apk
+*.idsig
+*.img
+
+# Signing keys & secrets
+*.p12
+*.jks
+*.keystore
+*.pass
+*.key
+*.pem
+
+# Proprietary ROM / vendor binaries
+assets/*.bin
+*.odex
+*.vdex
+*.art
+*.fsv_meta
