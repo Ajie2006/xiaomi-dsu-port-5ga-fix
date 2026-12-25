@@ -20,7 +20,10 @@ BAKSMALI = Path(r"E:\k70p\dna_bake\baksmali.jar")
 SMALI_CP = r"E:\k70p\native_port\*;E:\k70p\dna_bake\baksmali.jar"
 
 STUBS = {
+    "android/content/ContentResolver": "package android.content; public class ContentResolver {}",
+    "android/content/Context": "package android.content; public class Context { public native ContentResolver getContentResolver(); }",
     "android/os/Handler": "package android.os; public class Handler { public native boolean post(Runnable r); }",
+    "android/provider/Settings": "package android.provider; public class Settings { public static class Global { public static native int getInt(android.content.ContentResolver r, String k, int d); } }",
     "android/telephony/Rlog": "package android.telephony; public class Rlog { public static native int w(String t, String m); }",
     "android/telephony/CellIdentity": "package android.telephony; public class CellIdentity {}",
     "android/telephony/CellIdentityNr": "package android.telephony; public class CellIdentityNr extends CellIdentity { public native int[] getBands(); public native int getNrarfcn(); public native int getPci(); }",
@@ -42,7 +45,8 @@ STUBS = {
     }""",
     "com/android/internal/telephony/DisplayInfoController": "package com.android.internal.telephony; public class DisplayInfoController { public native android.telephony.TelephonyDisplayInfo getTelephonyDisplayInfo(); }",
     "com/android/internal/telephony/ServiceStateTracker": "package com.android.internal.telephony; public class ServiceStateTracker { public native int getPhoneId(); }",
-    "com/android/internal/telephony/Phone": "package com.android.internal.telephony; public class Phone { public native int getPhoneId(); public native ServiceStateTracker getServiceStateTracker(); public native android.telephony.ServiceState getServiceState(); public native DisplayInfoController getDisplayInfoController(); public native void notifyDisplayInfoChanged(android.telephony.TelephonyDisplayInfo i); public native void notifyPhysicalChannelConfig(java.util.List<android.telephony.PhysicalChannelConfig> l); }",
+    "com/android/internal/telephony/Phone": "package com.android.internal.telephony; public class Phone { public native int getPhoneId(); public native android.content.Context getContext(); public native ServiceStateTracker getServiceStateTracker(); public native android.telephony.ServiceState getServiceState(); public native DisplayInfoController getDisplayInfoController(); public native void notifyDisplayInfoChanged(android.telephony.TelephonyDisplayInfo i); public native void notifyPhysicalChannelConfig(java.util.List<android.telephony.PhysicalChannelConfig> l); }",
+    "com/android/internal/telephony/GsmCdmaPhone": "package com.android.internal.telephony; public class GsmCdmaPhone extends Phone { public native void notifyServiceStateChanged(android.telephony.ServiceState ss); }",
     "com/qti/extphone/NrIconType": "package com.qti.extphone; public class NrIconType { public native int get(); }",
 }
 
@@ -98,8 +102,11 @@ def main():
     )
     assert sst.count(anchor_ca) == 1, "anchor_ca not unique"
     repl_ca = (
-        "    iget-object v0, p0, Lcom/meizu/internal/telephony/MzServiceStateTracker;->mNrIconType:Lcom/qti/extphone/NrIconType;\n\n"
-        "    invoke-static {p0, p1, v0}, Lcom/meizu/internal/telephony/ManetNrNative;->applyNrCaState(Lcom/android/internal/telephony/ServiceStateTracker;Landroid/telephony/ServiceState;Lcom/qti/extphone/NrIconType;)Z\n\n"
+        "    invoke-virtual {p0}, Lcom/meizu/internal/telephony/MzServiceStateTracker;->getPhoneId()I\n\n"
+        "    move-result v0\n\n"
+        "    iget-object v1, p0, Lcom/meizu/internal/telephony/MzServiceStateTracker;->mPhone:Lcom/android/internal/telephony/GsmCdmaPhone;\n\n"
+        "    iget-object v2, p0, Lcom/meizu/internal/telephony/MzServiceStateTracker;->mNrIconType:Lcom/qti/extphone/NrIconType;\n\n"
+        "    invoke-static {v0, v1, p1, v2}, Lcom/meizu/internal/telephony/ManetNrNative;->applyNrCaState(ILcom/android/internal/telephony/Phone;Landroid/telephony/ServiceState;Lcom/qti/extphone/NrIconType;)Z\n\n"
         "    move-result v0\n\n"
         "    iput-boolean v0, p0, Lcom/meizu/internal/telephony/MzServiceStateTracker;->mIsNrCA:Z\n\n"
         "    .line 1719\n"
@@ -117,9 +124,12 @@ def main():
     )
     assert sst.count(anchor_notify) == 1, "anchor_notify not unique"
     repl_notify = (
+        "    invoke-virtual {p0}, Lcom/meizu/internal/telephony/MzServiceStateTracker;->getPhoneId()I\n\n"
+        "    move-result v0\n\n"
+        "    iget-object v1, p0, Lcom/meizu/internal/telephony/MzServiceStateTracker;->mPhone:Lcom/android/internal/telephony/GsmCdmaPhone;\n\n"
         "    iget-object v2, p0, Lcom/meizu/internal/telephony/MzServiceStateTracker;->mSS:Landroid/telephony/ServiceState;\n\n"
         "    iget-object v4, p0, Lcom/meizu/internal/telephony/MzServiceStateTracker;->mNrIconType:Lcom/qti/extphone/NrIconType;\n\n"
-        "    invoke-static {p0, v2, v4}, Lcom/meizu/internal/telephony/ManetNrNative;->applyNrCaState(Lcom/android/internal/telephony/ServiceStateTracker;Landroid/telephony/ServiceState;Lcom/qti/extphone/NrIconType;)Z\n\n"
+        "    invoke-static {v0, v1, v2, v4}, Lcom/meizu/internal/telephony/ManetNrNative;->applyNrCaState(ILcom/android/internal/telephony/Phone;Landroid/telephony/ServiceState;Lcom/qti/extphone/NrIconType;)Z\n\n"
         "    move-result v2\n\n"
         "    iput-boolean v2, p0, Lcom/meizu/internal/telephony/MzServiceStateTracker;->mIsNrCA:Z\n\n"
         "    iget-object v2, p0, Lcom/meizu/internal/telephony/MzServiceStateTracker;->mPhone:Lcom/android/internal/telephony/GsmCdmaPhone;\n\n"
@@ -144,6 +154,18 @@ def main():
         "    invoke-static {p0, p1}, Lcom/meizu/internal/telephony/ManetNrNative;->refreshChannels(Lcom/android/internal/telephony/Phone;Landroid/telephony/ServiceState;)V"
     )
     ph = ph.replace(anchor_ss, repl_ss, 1)
+
+    # 2b) At end of mzSetNrCaEnable(), immediately sync Flyme 5GA & Android NR_ADVANCED display state
+    anchor_toggle = (
+        "    iget v2, p0, Lcom/meizu/internal/telephony/MzGsmCdmaPhone;->mPhoneId:I\n\n"
+        "    invoke-static {v1, v2}, Landroid/telephony/MzTelephonyManager;->setNrCaEnable(ZI)V"
+    )
+    assert ph.count(anchor_toggle) == 1, "anchor_toggle not unique"
+    repl_toggle = (
+        anchor_toggle + "\n\n"
+        "    invoke-static {p0}, Lcom/meizu/internal/telephony/ManetNrNative;->onNrCaToggleChanged(Lcom/android/internal/telephony/Phone;)V"
+    )
+    ph = ph.replace(anchor_toggle, repl_toggle, 1)
 
     # 2b) Append notifyDisplayInfoChanged and notifyPhysicalChannelConfig overrides
     extra_methods = """
