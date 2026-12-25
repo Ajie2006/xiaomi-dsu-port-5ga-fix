@@ -1,6 +1,8 @@
 package com.meizu.internal.telephony;
 
+import android.content.Context;
 import android.os.Handler;
+import android.provider.Settings;
 import android.telephony.CellIdentity;
 import android.telephony.CellIdentityNr;
 import android.telephony.NetworkRegistrationInfo;
@@ -9,6 +11,7 @@ import android.telephony.Rlog;
 import android.telephony.ServiceState;
 import android.telephony.TelephonyDisplayInfo;
 import com.android.internal.telephony.DisplayInfoController;
+import com.android.internal.telephony.GsmCdmaPhone;
 import com.android.internal.telephony.Phone;
 import com.android.internal.telephony.ServiceStateTracker;
 import com.qti.extphone.NrIconType;
@@ -87,25 +90,52 @@ public final class ManetNrNative {
         }
     }
 
-    private static boolean isAdvanced(ServiceState ss, int icon) {
+    private static boolean isNrCaEnabledByUser(Context ctx) {
+        if (ctx == null) return true;
+        try {
+            return Settings.Global.getInt(ctx.getContentResolver(), "mz_nr_ca_enable", 1) != 0;
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
+
+    private static boolean isAdvanced(Context ctx, ServiceState ss, int icon) {
+        if (!isNrCaEnabledByUser(ctx)) return false;
         NetworkRegistrationInfo n = ps(ss);
         if (!ready(n)) return false;
         return advancedRule(true, n.getAccessNetworkTechnology(), ss.getNrState(), icon);
     }
 
     /** Called at end of MzServiceStateTracker.updateNrCaState(ServiceState) and before notify in updateNrStateAndNotify(). */
-    public static boolean applyNrCaState(ServiceStateTracker tr, ServiceState ss, NrIconType nrIconType) {
+    public static boolean applyNrCaState(int phoneId, Phone phone, ServiceState ss, NrIconType nrIconType) {
         try {
-            if (tr == null || ss == null) return false;
-            int id = tr.getPhoneId();
-            if (!slot(id)) return false;
+            if (ss == null || !slot(phoneId)) return false;
+            Context ctx = phone == null ? null : phone.getContext();
             int icon = nrIconType == null ? -1 : nrIconType.get();
-            boolean active = isAdvanced(ss, icon);
+            boolean active = isAdvanced(ctx, ss, icon);
             ss.setNrCaState(active);
             return active;
         } catch (Throwable t) {
             Rlog.w(TAG, "applyNrCaState failed: " + t.getClass().getSimpleName());
             return false;
+        }
+    }
+
+    /** Called at end of MzGsmCdmaPhone.mzSetNrCaEnable() when user toggles Developer Options CA switch. */
+    public static void onNrCaToggleChanged(Phone phone) {
+        try {
+            if (phone == null || !slot(phone.getPhoneId())) return;
+            ServiceStateTracker tr = phone.getServiceStateTracker();
+            ServiceState ss = phone.getServiceState();
+            if (tr == null || ss == null) return;
+            boolean active = isAdvanced(phone.getContext(), ss, readIcon(tr));
+            ss.setNrCaState(active);
+            if (phone instanceof GsmCdmaPhone) {
+                ((GsmCdmaPhone) phone).notifyServiceStateChanged(ss);
+            }
+            onNrIconChanged(tr, phone);
+        } catch (Throwable t) {
+            Rlog.w(TAG, "onNrCaToggleChanged failed: " + t.getClass().getSimpleName());
         }
     }
 
@@ -178,7 +208,7 @@ public final class ManetNrNative {
             ServiceStateTracker tr = phone.getServiceStateTracker();
             ServiceState ss = phone.getServiceState();
             if (tr == null || ss == null) return info;
-            if (isAdvanced(ss, readIcon(tr)) && info.getOverrideNetworkType() != 5) {
+            if (isAdvanced(phone.getContext(), ss, readIcon(tr)) && info.getOverrideNetworkType() != 5) {
                 TelephonyDisplayInfo fixed = withAdvanced(info);
                 DisplayInfoController dic = phone.getDisplayInfoController();
                 if (dic != null) setDicDisplayInfo(dic, fixed);
@@ -226,7 +256,7 @@ public final class ManetNrNative {
                         // If qti transitioned 1->2 while Android override stayed NONE, push NR_ADVANCED now.
                         ServiceState ss = phone.getServiceState();
                         TelephonyDisplayInfo cur = dic.getTelephonyDisplayInfo();
-                        if (ss != null && cur != null && isAdvanced(ss, readIcon(tr)) && cur.getOverrideNetworkType() != 5) {
+                        if (ss != null && cur != null && isAdvanced(phone.getContext(), ss, readIcon(tr)) && cur.getOverrideNetworkType() != 5) {
                             TelephonyDisplayInfo fixed = withAdvanced(cur);
                             setDicDisplayInfo(dic, fixed);
                             Field fr = fDisplayRegs;
